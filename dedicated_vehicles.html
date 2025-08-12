@@ -1,0 +1,260 @@
+{% extends 'base3.html' %}
+{% load static %}
+{% load humanize %}
+{% load utils_tags %}
+
+{% block head-extras %}
+<title>Get Dedicated Vehicle | {{ site_name }}</title>
+<script>
+const activeSidebar = 'dedicated_vehicles';
+</script>
+{% endblock %}
+
+{% block main-content %}
+<div class="my-3">
+    <h3 class="fw-700 fs-18 title-font">Dedicated Vehicle Services</h3>
+    <p class="fs-14 text-muted">Reserve dedicated vehicles for your exclusive use with flexible billing options.</p>
+</div>
+
+<!-- Available Pricing Models -->
+{% if available_pricing %}
+<div class="card custom1 mb-4">
+    <div class="card-header">
+        <h5 class="mb-0 fs-16">Available Dedicated Vehicle Plans</h5>
+    </div>
+    <div class="card-body p-0">
+        <div class="row">
+            {% for pricing in available_pricing %}
+            <div class="col-lg-4 col-md-6 mb-3">
+                <div class="card border h-100">
+                    <div class="card-body text-center">
+                        <img src="{% if pricing.vehicle_type.vehicle_image %}{{ pricing.vehicle_type.vehicle_image.url }}{% else %}{% static 'images/icons/van.png' %}{% endif %}" 
+                             alt="{{ pricing.vehicle_type.name }}" class="mb-3" style="width: 60px; height: 60px; object-fit: contain;">
+                        <h6 class="fw-600">{{ pricing.vehicle_type.name }}</h6>
+                        <p class="text-muted fs-12 mb-2">{{ pricing.get_model_type_display }} Plan</p>
+                        
+                        <div class="pricing-info mb-3">
+                            <h4 class="text-primary mb-1">Ksh. {{ pricing.dedicated_pricing.rate|intcomma }}</h4>
+                            <small class="text-muted">per {{ pricing.dedicated_pricing.get_billing_period_display|lower }}</small>
+                        </div>
+                        
+                        {% if pricing.number_of_loaders > 0 %}
+                        <div class="mb-2">
+                            <small class="fs-12">
+                                <i class="fa fa-users"></i> {{ pricing.number_of_loaders }} loader(s)
+                                {% if pricing.cost_per_loader > 0 %}
+                                (Ksh. {{ pricing.cost_per_loader }}/loader)
+                                {% endif %}
+                            </small>
+                        </div>
+                        {% endif %}
+                        
+                        <button class="btn btn-primary btn-sm custom w-100" 
+                                data-bs-toggle="modal" 
+                                data-bs-target="#booking-modal"
+                                data-pricing-id="{{ pricing.id }}"
+                                data-vehicle-type="{{ pricing.vehicle_type.name }}"
+                                data-rate="{{ pricing.dedicated_pricing.rate }}"
+                                data-billing-period="{{ pricing.dedicated_pricing.get_billing_period_display }}">
+                            Book Now
+                        </button>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="alert alert-info">
+    <i class="fa fa-info-circle"></i>
+    No dedicated vehicle plans are currently available for your account. Please contact support to set up dedicated vehicle pricing.
+</div>
+{% endif %}
+
+<!-- Active Bookings -->
+{% if active_bookings %}
+<div class="card custom1 mb-4">
+    <div class="card-header">
+        <h5 class="mb-0 fs-16">Active Dedicated Vehicles</h5>
+    </div>
+    <div class="card-body p-0">
+        {% for booking in active_bookings %}
+        <div class="info-block block2 p-3">
+            <div class="row align-items-center">
+                <div class="col-auto">
+                    <img src="{% if booking.vehicle_type.vehicle_image %}{{ booking.vehicle_type.vehicle_image.url }}{% else %}{% static 'images/icons/van.png' %}{% endif %}" 
+                         alt="{{ booking.vehicle_type.name }}" style="width: 40px; height: 40px; object-fit: contain;">
+                </div>
+                <div class="col">
+                    <h6 class="mb-1">{{ booking.vehicle_type.name }}</h6>
+                    <p class="mb-0 fs-12 text-muted">
+                        Booking ID: {{ booking.id_2 }} | 
+                        Valid until: <span class="localize_datetime" data-utc="{{ booking.end_date|date:'Y-m-d H:i' }}"></span>
+                    </p>
+                </div>
+                <div class="col-auto">
+                    <span class="badge bg-success">Active</span>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- All Bookings History -->
+{% if existing_bookings %}
+<div class="card custom1">
+    <div class="card-header">
+        <h5 class="mb-0 fs-16">Booking History</h5>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="basic-table">
+                <tr class="fs-14 bg-1">
+                    <th>Booking ID</th>
+                    <th>Vehicle Type</th>
+                    <th>Period</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Start Date</th>
+                    <th>End Date</th>
+                    <th>Actions</th>
+                </tr>
+                {% for booking in existing_bookings %}
+                <tr class="fs-12">
+                    <td data-label="Booking ID">{{ booking.id_2 }}</td>
+                    <td data-label="Vehicle Type">{{ booking.vehicle_type.name }}</td>
+                    <td data-label="Period">{{ booking.pricing_model.dedicated_pricing.get_billing_period_display }}</td>
+                    <td data-label="Amount">Ksh. {{ booking.total_amount|intcomma }}</td>
+                    <td data-label="Status">
+                        <span class="badge {% if booking.status == 'active' %}bg-success{% elif booking.status == 'pending_payment' %}bg-warning{% elif booking.status == 'cancelled' %}bg-danger{% else %}bg-secondary{% endif %}">
+                            {{ booking.get_status_display }}
+                        </span>
+                    </td>
+                    <td data-label="Start Date" class="localize_datetime" data-utc="{{ booking.start_date|date:'Y-m-d H:i' }}"></td>
+                    <td data-label="End Date" class="localize_datetime" data-utc="{{ booking.end_date|date:'Y-m-d H:i' }}"></td>
+                    <td data-label="Actions">
+                        {% if booking.status == 'pending_payment' %}
+                        <button class="btn btn-success btn-sm fs-11" 
+                                onclick="payBooking('{{ booking.id }}')">
+                            Pay Now
+                        </button>
+                        {% endif %}
+                        {% if booking.status in 'pending_payment,active' %}
+                        <button class="btn btn-danger btn-sm fs-11 ms-1" 
+                                onclick="cancelBooking('{{ booking.id }}')">
+                            Cancel
+                        </button>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </table>
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="text-center py-5">
+    <img src="{% static 'images/icons/van.png' %}" alt="" style="width: 80px; opacity: 0.5;">
+    <h6 class="mt-3 text-muted">No dedicated vehicle bookings yet</h6>
+    <p class="text-muted fs-14">Book your first dedicated vehicle to get started with exclusive transportation services.</p>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block bottom-content %}
+<!-- Booking Modal -->
+<div class="modal fade custom" id="booking-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Book Dedicated Vehicle</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" class="custom-submit">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create_booking">
+                <input type="hidden" name="pricing_model_id" id="modal-pricing-id">
+                
+                <div class="modal-body">
+                    <div class="text-center mb-4">
+                        <img src="{% static 'images/icons/van.png' %}" alt="" id="modal-vehicle-image" style="width: 60px; height: 60px; object-fit: contain;">
+                        <h6 class="mt-2" id="modal-vehicle-type"></h6>
+                        <p class="text-muted fs-12" id="modal-billing-info"></p>
+                    </div>
+                    
+                    <div class="alert alert-info fs-14">
+                        <i class="fa fa-info-circle"></i>
+                        Once booked, you can use this dedicated vehicle for all your orders at no additional per-trip cost during the booking period.
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Payment Option</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="payment_option" id="pay-now" value="now" checked>
+                            <label class="form-check-label" for="pay-now">
+                                Pay Now (Activate Immediately)
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="payment_option" id="pay-later" value="later">
+                            <label class="form-check-label" for="pay-later">
+                                Pay Later (Booking Reserved)
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm submit-btn" data-working="Creating booking...">
+                        Confirm Booking
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Handle booking modal
+$('#booking-modal').on('show.bs.modal', function (event) {
+    const button = $(event.relatedTarget);
+    const pricingId = button.data('pricing-id');
+    const vehicleType = button.data('vehicle-type');
+    const rate = button.data('rate');
+    const billingPeriod = button.data('billing-period');
+    
+    $('#modal-pricing-id').val(pricingId);
+    $('#modal-vehicle-type').text(vehicleType);
+    $('#modal-billing-info').text(`Ksh. ${parseInt(rate).toLocaleString()} per ${billingPeriod.toLowerCase()}`);
+});
+
+// Handle booking actions
+function cancelBooking(bookingId) {
+    if (confirm('Are you sure you want to cancel this booking?')) {
+        $.post('/dedicated-vehicles/', {
+            'action': 'cancel_booking',
+            'booking_id': bookingId,
+            'csrfmiddlewaretoken': $('[name=csrfmiddlewaretoken]').val()
+        }, function(data) {
+            if (data.callback === 'reload') {
+                location.reload();
+            }
+        }).fail(function(xhr) {
+            const response = JSON.parse(xhr.responseText);
+            alert(response.error || 'An error occurred');
+        });
+    }
+}
+
+function payBooking(bookingId) {
+    // This would integrate with your payment system
+    alert('Payment integration will be implemented in Phase 5');
+}
+</script>
+{% endblock %}
